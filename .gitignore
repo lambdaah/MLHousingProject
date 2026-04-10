@@ -54,4 +54,5 @@ Thumbs.db
 *.lock.json
 
 housing-api-task-def.json
-streamlit-task-def.json
+streamlit-task-def.jsonCLAUDE.md
+models/*.pkl
