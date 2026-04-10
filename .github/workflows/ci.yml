@@ -1,0 +1,89 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # Build and push housing-api image
+      - name: Build, Tag, and Push housing-api
+        env:
+          ECR_REGISTRY: ${{ secrets.ECR_REGISTRY }}
+          ECR_REPO_API: ${{ secrets.ECR_REPO_API }}
+        run: |
+          IMAGE_TAG=${GITHUB_SHA}
+          docker build -t $ECR_REGISTRY/$ECR_REPO_API:$IMAGE_TAG -f Dockerfile .
+          docker push $ECR_REGISTRY/$ECR_REPO_API:$IMAGE_TAG
+          docker tag $ECR_REGISTRY/$ECR_REPO_API:$IMAGE_TAG $ECR_REGISTRY/$ECR_REPO_API:latest
+          docker push $ECR_REGISTRY/$ECR_REPO_API:latest
+
+      # Build and push housing-streamlit image
+      - name: Build, Tag, and Push housing-streamlit
+        env:
+          ECR_REGISTRY: ${{ secrets.ECR_REGISTRY }}
+          ECR_REPO_STREAMLIT: ${{ secrets.ECR_REPO_STREAMLIT }}
+        run: |
+          IMAGE_TAG=${GITHUB_SHA}
+          docker build -t $ECR_REGISTRY/$ECR_REPO_STREAMLIT:$IMAGE_TAG -f Dockerfile.streamlit .
+          docker push $ECR_REGISTRY/$ECR_REPO_STREAMLIT:$IMAGE_TAG
+          docker tag $ECR_REGISTRY/$ECR_REPO_STREAMLIT:$IMAGE_TAG $ECR_REGISTRY/$ECR_REPO_STREAMLIT:latest
+          docker push $ECR_REGISTRY/$ECR_REPO_STREAMLIT:latest
+
+      # Render and register task definitions from templates
+      - name: Register API task definition
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+        run: |
+          envsubst < housing-api-task-def.template.json > housing-api-task-def.json
+          aws ecs register-task-definition \
+            --cli-input-json file://housing-api-task-def.json
+
+      - name: Register Streamlit task definition
+        env:
+          AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          API_URL: ${{ secrets.API_URL }}
+          S3_BUCKET: ${{ secrets.S3_BUCKET }}
+        run: |
+          envsubst < streamlit-task-def.template.json > streamlit-task-def.json
+          aws ecs register-task-definition \
+            --cli-input-json file://streamlit-task-def.json
+
+      # Deploy to ECS - API
+      - name: Deploy housing-api-service
+        env:
+          ECS_CLUSTER: ${{ secrets.ECS_CLUSTER }}
+          ECS_API_SERVICE: ${{ secrets.ECS_API_SERVICE }}
+        run: |
+          aws ecs update-service \
+            --cluster $ECS_CLUSTER \
+            --service $ECS_API_SERVICE \
+            --task-definition housing-api-task-ecs \
+            --force-new-deployment
+
+      # Deploy to ECS - Streamlit
+      - name: Deploy housing-streamlit-service
+        env:
+          ECS_CLUSTER: ${{ secrets.ECS_CLUSTER }}
+          ECS_STREAMLIT_SERVICE: ${{ secrets.ECS_STREAMLIT_SERVICE }}
+        run: |
+          aws ecs update-service \
+            --cluster $ECS_CLUSTER \
+            --service $ECS_STREAMLIT_SERVICE \
+            --task-definition housing-streamlit \
+            --force-new-deployment
