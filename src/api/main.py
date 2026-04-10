@@ -13,7 +13,7 @@ from src.inference_pipeline.inference import predict
 # ----------------------------
 # Config
 # ----------------------------
-S3_BUCKET = os.getenv("S3_BUCKET", "housing-regression-data-980921719884-us-east-2-an")
+S3_BUCKET = os.environ["S3_BUCKET"]
 REGION = os.getenv("AWS_REGION", "us-east-2")
 s3 = boto3.client("s3", region_name=REGION)
 
