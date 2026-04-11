@@ -2,6 +2,8 @@
 
 An end-to-end machine learning system for predicting US housing prices, built with production ML engineering practices. Includes a full training pipeline, REST API, interactive dashboard, and automated cloud deployment on AWS.
 
+Link: http://housing-alb-427471417.us-east-2.elb.amazonaws.com/dashboard/
+
 ---
 
 ## Dashboard
